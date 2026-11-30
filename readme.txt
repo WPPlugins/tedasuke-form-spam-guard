@@ -2,9 +2,9 @@
 Contributors: tedasuke
 Tags: spam, mw wp form, recaptcha, turnstile, contact form
 Requires at least: 6.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.1.0
+Stable tag: 0.1.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,26 +31,6 @@ It is built for the way MW WP Form works:
 The settings screen (Settings > Form Spam Guard) shows how many messages were sent, how many submissions were rejected, and the reason for the last rejection.
 
 This plugin is not affiliated with or endorsed by the authors of MW WP Form, Google or Cloudflare.
-
-= 日本語での説明 =
-
-[MW WP Form](https://ja.wordpress.org/plugins/mw-wp-form/) で作ったすべてのフォームに、スパム対策を追加します。フォームの編集は不要で、有効化するだけで保護が始まります。
-
-方式は 3 つから選べます。
-
-* **内蔵チェック** – アカウントも外部サービスも不要で、すぐに使えます。JavaScript を実行しない自動送信、人には見えない入力欄を埋める送信、人には不可能な速さの送信を止めます。本物のブラウザを操作する手の込んだ攻撃までは止められないため、その場合は reCAPTCHA か Turnstile を使ってください。
-* **Google reCAPTCHA v3** – 訪問者には見えません。Google で発行したサイトキーとシークレットキーが必要です。
-* **Cloudflare Turnstile** – 多くの場合、訪問者には見えません。Cloudflare で発行したサイトキーとシークレットキーが必要です。
-
-MW WP Form の動きに合わせて作っています。
-
-* **確認画面に対応。**「確認画面へ」を押したときと「送信する」を押したときの両方で確認します。「戻る」で送信されたり、止められたりすることはありません。
-* **長いフォームでも期限切れになりません。** 確認はページを開いたときではなく、ボタンを押した瞬間に行います。
-* **Google や Cloudflare の障害時に問い合わせを取りこぼしません。** 外部サービスに接続できないときは、既定で送信を通します（変更できます）。
-* **キーが未入力でも無防備になりません。** reCAPTCHA や Turnstile を選んでキーが空の場合は、内蔵チェックで保護します。
-* **期限のある値をページに埋め込みません。** このプラグイン自体は、キャッシュされると困る値をフォームに出力しません。
-
-設定画面（「設定」メニューの中にあります）で、送信された件数、拒否した件数、最後に拒否した理由を確認できます。
 
 == External services ==
 
@@ -89,7 +69,7 @@ Yes. The check runs for "Confirm" and for "Send". "Back" is never checked and ne
 
 = A real visitor says they cannot send the form. What should I check? =
 
-Open Settings > Form Spam Guard and look at "Reason for the last rejection". A reason starting with `browser_` means the visitor's browser could not complete the check, for example because a script was blocked. For reCAPTCHA, try lowering the score threshold.
+Open Settings > Form Spam Guard and look at "Reason for the last rejection". A reason starting with `browser_` means the visitor's browser could not complete the check, for example because a script was blocked. If the reason is `recaptcha_low_score`, the visitor's reCAPTCHA score was below your threshold; try lowering the score threshold.
 
 = What happens if Google or Cloudflare cannot be reached? =
 
@@ -103,7 +83,15 @@ No. It stores only counters (how many submissions passed and were rejected), the
 
 Yes, with a filter: `add_filter( 'spfmwf_protect_form', function ( $protect, $form_key ) { return 'mw-wp-form-123' === $form_key ? false : $protect; }, 10, 2 );`
 
+== Screenshots ==
+
+1. The settings screen: choose the built-in check, Google reCAPTCHA v3, or Cloudflare Turnstile.
+2. Activity: how many messages were sent, how many submissions were rejected, and the reason for the last rejection.
+
 == Changelog ==
+
+= 0.1.1 =
+* Readme only: added screenshot captions and clarified one FAQ answer. The Japanese description is now provided as a translation. No changes to how the plugin works.
 
 = 0.1.0 =
 * First release.
