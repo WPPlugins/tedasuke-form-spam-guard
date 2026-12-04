@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Tedasuke Form Spam Guard
  * Description:       Adds spam protection to forms made with MW WP Form: a built-in check that needs no account, Google reCAPTCHA v3, or Cloudflare Turnstile.
- * Version:           0.1.1
+ * Version:           0.1.2
  * Requires at least: 6.8
  * Requires PHP:      8.0
  * Author:            tedasuke
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SPFMWF_VERSION', '0.1.1' );
+define( 'SPFMWF_VERSION', '0.1.2' );
 define( 'SPFMWF_FILE', __FILE__ );
 define( 'SPFMWF_DIR', plugin_dir_path( __FILE__ ) );
 

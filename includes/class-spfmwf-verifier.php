@@ -22,6 +22,17 @@ class SPFMWF_Verifier {
 	const ACTION = 'mwform_submit';
 
 	/**
+	 * Longest token that is sent to the provider (64 KB).
+	 *
+	 * Real tokens are much shorter: Turnstile documents at most 2,048
+	 * characters, and reCAPTCHA tokens vary in size but have been reported at
+	 * around 12,000. The limit only keeps a visitor from making this site upload
+	 * megabytes to the provider, which could time out and then count as "could
+	 * not be reached".
+	 */
+	const MAX_TOKEN_LENGTH = 65536;
+
+	/**
 	 * Verifies one submission.
 	 *
 	 * @param string $provider builtin|recaptcha|turnstile.
@@ -35,20 +46,44 @@ class SPFMWF_Verifier {
 	 * }
 	 */
 	public static function verify( $provider, array $post, $form_id ) {
-		$token = isset( $post['spfmwf_token'] ) && is_string( $post['spfmwf_token'] ) ? trim( $post['spfmwf_token'] ) : '';
+		$token = self::field( $post, 'spfmwf_token' );
+		if ( 'turnstile' === $provider && '' === $token ) {
+			$token = self::field( $post, 'cf-turnstile-response' );
+		}
+		if ( strlen( $token ) > self::MAX_TOKEN_LENGTH ) {
+			return self::result( false, 'token_too_long' );
+		}
 
 		if ( 'recaptcha' === $provider ) {
 			return self::recaptcha( $token );
 		}
 		if ( 'turnstile' === $provider ) {
-			if ( '' === $token && isset( $post['cf-turnstile-response'] ) && is_string( $post['cf-turnstile-response'] ) ) {
-				$token = trim( $post['cf-turnstile-response'] );
-			}
 			return self::turnstile( $token );
 		}
 
 		$reason = SPFMWF_Ticket::verify( $token, $form_id );
 		return self::result( '' === $reason, $reason );
+	}
+
+	/**
+	 * Tells whether a rejection reason means the provider refused the secret key.
+	 *
+	 * @param string $reason Reason code, e.g. "turnstile_invalid-input-secret".
+	 * @return bool
+	 */
+	public static function is_key_error( $reason ) {
+		return (bool) preg_match( '/^(recaptcha|turnstile)_(invalid|missing)-input-secret$/', (string) $reason );
+	}
+
+	/**
+	 * Reads one text field from the POST data.
+	 *
+	 * @param array  $post Unslashed POST data.
+	 * @param string $name Field name.
+	 * @return string Trimmed value, or an empty string when missing or not text.
+	 */
+	private static function field( array $post, $name ) {
+		return isset( $post[ $name ] ) && is_string( $post[ $name ] ) ? trim( $post[ $name ] ) : '';
 	}
 
 	/**
@@ -115,7 +150,10 @@ class SPFMWF_Verifier {
 	 *
 	 * A wrong key locks every visitor out of the form, so the settings screen
 	 * checks it right after saving. The provider is asked to verify a token that
-	 * is certainly invalid: a wrong secret and a wrong token give different errors.
+	 * is certainly invalid. Turnstile then tells a wrong secret from a wrong
+	 * token. Google gives the same "invalid-input-response" for a made-up token
+	 * whether the secret is right or wrong, so for reCAPTCHA this can find a
+	 * wrong key only if Google says so, and never confirms a right one.
 	 *
 	 * @param string $provider recaptcha|turnstile.
 	 * @return string valid|invalid|unknown.
@@ -134,7 +172,7 @@ class SPFMWF_Verifier {
 		if ( in_array( 'invalid-input-secret', $codes, true ) || in_array( 'missing-input-secret', $codes, true ) ) {
 			return 'invalid';
 		}
-		return 'valid';
+		return ( 'turnstile' === $provider ) ? 'valid' : 'unknown';
 	}
 
 	/**
@@ -143,8 +181,9 @@ class SPFMWF_Verifier {
 	 * @param string $url    Verification endpoint.
 	 * @param string $secret Secret key.
 	 * @param string $token  Token to verify.
-	 * @return array|string Decoded response, or an error description when the
-	 *                      provider could not be reached or answered nonsense.
+	 * @return array|string Decoded answer (yes or no), or an error description
+	 *                      when the provider could not be reached, was having
+	 *                      trouble of its own, or answered nonsense.
 	 */
 	private static function ask( $url, $secret, $token ) {
 		$response = wp_remote_post(
@@ -164,8 +203,22 @@ class SPFMWF_Verifier {
 
 		$code = (int) wp_remote_retrieve_response_code( $response );
 		$body = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( $code < 200 || $code >= 300 || ! is_array( $body ) || ! array_key_exists( 'success', $body ) ) {
+		if ( ! is_array( $body ) || ! array_key_exists( 'success', $body ) ) {
 			return 'api_bad_response: HTTP ' . $code;
+		}
+
+		// Turnstile answers a wrong secret key with HTTP 400 and a normal "no".
+		// That is an answer, not a failure to reach Turnstile; counting it as one
+		// would let every submission through by default and hide the wrong key.
+		$no_with_4xx = $code >= 400 && $code < 500 && 408 !== $code && 429 !== $code && empty( $body['success'] );
+		if ( ( $code < 200 || $code >= 300 ) && ! $no_with_4xx ) {
+			return 'api_bad_response: HTTP ' . $code;
+		}
+
+		$codes = ( isset( $body['error-codes'] ) && is_array( $body['error-codes'] ) ) ? $body['error-codes'] : array();
+		if ( empty( $body['success'] ) && in_array( 'internal-error', $codes, true ) ) {
+			// "Something went wrong on our side, try again" is the provider's own trouble.
+			return 'api_bad_response: internal-error, HTTP ' . $code;
 		}
 		return $body;
 	}

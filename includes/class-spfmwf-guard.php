@@ -200,8 +200,10 @@ class SPFMWF_Guard {
 
 		if ( $result['ok'] ) {
 			if ( empty( $post[ self::CONFIRM_BUTTON ] ) ) {
-				// Count once per message sent, not once per screen.
-				SPFMWF_Settings::count( 'passed' );
+				// Count once per message sent, not once per screen. A submission let
+				// through only because the provider could not be reached says
+				// nothing about the secret key.
+				SPFMWF_Settings::count( 'passed', $result['api_error'] ? 'api_error' : '' );
 			}
 
 			/**

@@ -22,6 +22,65 @@ class SPFMWF_Admin {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_init', array( __CLASS__, 'settings' ) );
 		add_filter( 'plugin_action_links_' . plugin_basename( SPFMWF_FILE ), array( __CLASS__, 'action_links' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'key_notice' ) );
+		add_action( 'add_option_' . SPFMWF_Settings::OPTION, array( 'SPFMWF_Settings', 'forget_key_rejection' ) );
+		add_action( 'update_option_' . SPFMWF_Settings::OPTION, array( 'SPFMWF_Settings', 'forget_key_rejection' ) );
+	}
+
+	/**
+	 * Names of the methods, as shown on the settings screen.
+	 *
+	 * @return array<string,string>
+	 */
+	private static function labels() {
+		return array(
+			'builtin'   => __( 'Built-in check (no account needed)', 'tedasuke-form-spam-guard' ),
+			'recaptcha' => __( 'Google reCAPTCHA v3', 'tedasuke-form-spam-guard' ),
+			'turnstile' => __( 'Cloudflare Turnstile', 'tedasuke-form-spam-guard' ),
+		);
+	}
+
+	/**
+	 * Warns while submissions are being rejected because Google or Cloudflare
+	 * refused the secret key.
+	 *
+	 * After an automatic update nobody reads the readme or opens the settings
+	 * screen, so the Dashboard and the Plugins screen say it too. The warning
+	 * goes away by itself once the settings are saved again or a submission
+	 * passes.
+	 */
+	public static function key_notice() {
+		if ( ! current_user_can( 'manage_options' ) || ! function_exists( 'get_current_screen' ) ) {
+			return;
+		}
+		$screen = get_current_screen();
+		if ( ! $screen || ! in_array( $screen->id, array( 'dashboard', 'plugins', 'settings_page_' . self::PAGE ), true ) ) {
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only flag that WordPress adds to the URL after saving.
+		if ( 'settings_page_' . self::PAGE === $screen->id && ! empty( $_GET['settings-updated'] ) ) {
+			// Right after saving, the screen checks the key itself (after_save_notices()).
+			return;
+		}
+
+		$stats    = SPFMWF_Settings::stats();
+		$provider = strtok( (string) $stats['key_rejected'], '_' );
+		$labels   = self::labels();
+		if ( '' === $stats['key_rejected'] || ! isset( $labels[ $provider ] ) ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice notice-error"><p><strong>%1$s:</strong> %2$s <a href="%3$s">%4$s</a></p></div>',
+			esc_html__( 'Tedasuke Form Spam Guard', 'tedasuke-form-spam-guard' ),
+			sprintf(
+				/* translators: %s: service name, e.g. Google reCAPTCHA v3. */
+				esc_html__( '%s did not accept the secret key. Until this is fixed, no visitor can send your forms. Please check that the key was copied correctly.', 'tedasuke-form-spam-guard' ),
+				esc_html( $labels[ $provider ] )
+			),
+			esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ),
+			esc_html__( 'Settings', 'tedasuke-form-spam-guard' )
+		);
 	}
 
 	/**
@@ -107,6 +166,9 @@ class SPFMWF_Admin {
 					)
 				);
 			} elseif ( 'valid' === $status ) {
+				// Saving the same values again does not run the update_option hook,
+				// so the key is known to be right only from this check.
+				SPFMWF_Settings::forget_key_rejection();
 				printf(
 					'<div class="notice notice-success inline"><p>%s</p></div>',
 					sprintf(
@@ -136,11 +198,7 @@ class SPFMWF_Admin {
 		$effective = SPFMWF_Settings::effective_provider();
 		$stats     = SPFMWF_Settings::stats();
 		$name      = SPFMWF_Settings::OPTION;
-		$labels    = array(
-			'builtin'   => __( 'Built-in check (no account needed)', 'tedasuke-form-spam-guard' ),
-			'recaptcha' => __( 'Google reCAPTCHA v3', 'tedasuke-form-spam-guard' ),
-			'turnstile' => __( 'Cloudflare Turnstile', 'tedasuke-form-spam-guard' ),
-		);
+		$labels    = self::labels();
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'Tedasuke Form Spam Guard', 'tedasuke-form-spam-guard' ); ?></h1>

@@ -153,6 +153,7 @@ class SPFMWF_Settings {
 				'last_blocked'   => 0,
 				'last_reason'    => '',
 				'last_api_error' => '',
+				'key_rejected'   => '',
 				'since'          => 0,
 			),
 			$stats
@@ -160,10 +161,23 @@ class SPFMWF_Settings {
 	}
 
 	/**
+	 * Forgets that the provider refused the secret key, once the settings change.
+	 */
+	public static function forget_key_rejection() {
+		$stats = self::stats();
+		if ( '' !== $stats['key_rejected'] ) {
+			$stats['key_rejected'] = '';
+			update_option( self::STATS, $stats, false );
+		}
+	}
+
+	/**
 	 * Adds one to a counter.
 	 *
 	 * @param string $counter passed|blocked|api_errors.
-	 * @param string $detail  Reason code for a rejection, or the error for an API failure.
+	 * @param string $detail  Reason code for a rejection, the error for an API failure,
+	 *                        or "api_error" for a submission let through because
+	 *                        the provider could not be reached.
 	 */
 	public static function count( $counter, $detail = '' ) {
 		$stats = self::stats();
@@ -176,6 +190,14 @@ class SPFMWF_Settings {
 		if ( 'blocked' === $counter ) {
 			$stats['last_blocked'] = time();
 			$stats['last_reason']  = substr( (string) $detail, 0, 80 );
+			if ( SPFMWF_Verifier::is_key_error( $detail ) ) {
+				// Every submission is being rejected until the key is fixed. Remembered
+				// so that the dashboard can say so (see SPFMWF_Admin::key_notice()).
+				$stats['key_rejected'] = (string) $detail;
+			}
+		}
+		if ( 'passed' === $counter && 'api_error' !== $detail ) {
+			$stats['key_rejected'] = '';
 		}
 		if ( 'api_errors' === $counter ) {
 			$stats['last_api_error'] = substr( (string) $detail, 0, 200 );

@@ -4,7 +4,7 @@ Tags: spam, mw wp form, recaptcha, turnstile, contact form
 Requires at least: 6.8
 Tested up to: 7.2
 Requires PHP: 8.0
-Stable tag: 0.1.1
+Stable tag: 0.1.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -71,9 +71,13 @@ Yes. The check runs for "Confirm" and for "Send". "Back" is never checked and ne
 
 Open Settings > Form Spam Guard and look at "Reason for the last rejection". A reason starting with `browser_` means the visitor's browser could not complete the check, for example because a script was blocked. If the reason is `recaptcha_low_score`, the visitor's reCAPTCHA score was below your threshold; try lowering the score threshold.
 
+A reason ending in `invalid-input-secret` means that Google or Cloudflare did not accept your secret key. Copy the secret key again and save the settings.
+
 = What happens if Google or Cloudflare cannot be reached? =
 
 By default the submission is let through, so that no inquiry is lost. You can choose to reject submissions instead.
+
+A wrong secret key does not count as "cannot be reached". While the key is wrong, submissions are rejected.
 
 = Does the built-in check store personal data? =
 
@@ -90,8 +94,20 @@ Yes, with a filter: `add_filter( 'spfmwf_protect_form', function ( $protect, $fo
 
 == Changelog ==
 
+= 0.1.2 =
+* Fix: with Cloudflare Turnstile, a wrong secret key was treated as "Cloudflare cannot be reached". By default every submission was then let through, and the settings screen did not warn about the key. Submissions are now rejected while the key is wrong, as with reCAPTCHA, and the settings screen warns about the key after saving.
+* New: while submissions are rejected because Google or Cloudflare does not accept the secret key, administrators see a notice on the Dashboard, the Plugins screen and the settings screen. It goes away when the key is fixed and saved, or when a submission passes.
+* Change: with reCAPTCHA, the settings screen no longer says that Google accepted the secret key. Google answers this check the same way whether the key is right or wrong, so please send a test message instead.
+* Change: when Google or Cloudflare reports an internal error, it is treated as "cannot be reached", whatever the HTTP status code.
+* Change: a token longer than 64 KB is rejected without being sent to Google or Cloudflare.
+
 = 0.1.1 =
 * Readme only: added screenshot captions and clarified one FAQ answer. The Japanese description is now provided as a translation. No changes to how the plugin works.
 
 = 0.1.0 =
 * First release.
+
+== Upgrade Notice ==
+
+= 0.1.2 =
+If your Cloudflare Turnstile secret key is wrong, your forms will now reject every submission instead of letting all of them through. After updating, open Settings > Form Spam Guard, click Save Changes and send a test message.
